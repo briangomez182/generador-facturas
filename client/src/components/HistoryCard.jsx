@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { downloadInvoice, saveBlob } from '../api/invoices.js';
+import { downloadInvoice } from '../api/invoices.js';
 import { formatMoney } from '../utils/format.js';
 import { useToast } from './Toast.jsx';
 import Spinner from './Spinner.jsx';
 
-/** Historial de facturas guardadas en invoices.json, con re-descarga. */
-export default function HistoryCard({ invoices, loading }) {
+/**
+ * Historial de facturas guardadas, con re-descarga.
+ * `onPdf({ blob, filename, invoiceNumber })` decide cómo entregar el PDF (descarga o compartir).
+ */
+export default function HistoryCard({ invoices, loading, onPdf }) {
   const toast = useToast();
   const [busy, setBusy] = useState(null);
 
@@ -14,7 +17,7 @@ export default function HistoryCard({ invoices, loading }) {
     setBusy(number);
     try {
       const { blob, filename } = await downloadInvoice(number);
-      saveBlob(blob, filename);
+      onPdf({ blob, filename, invoiceNumber: number });
     } catch (err) {
       toast.error('No se pudo descargar', err.message);
     } finally {

@@ -9,10 +9,11 @@ import FieldError from './components/FieldError.jsx';
 import AnimatedMoney from './components/AnimatedNumber.jsx';
 import Spinner from './components/Spinner.jsx';
 import InvoiceNumberModal from './components/InvoiceNumberModal.jsx';
+import PdfReadyModal from './components/PdfReadyModal.jsx';
 import { useToast } from './components/Toast.jsx';
 import { useInvoiceForm } from './hooks/useInvoiceForm.js';
 import { useNextInvoice } from './hooks/useNextInvoice.js';
-import { fetchInvoices, generateInvoice, saveBlob } from './api/invoices.js';
+import { canSharePdf, fetchInvoices, generateInvoice, saveBlob } from './api/invoices.js';
 import { formatMoney } from './utils/format.js';
 import { mapServerErrors } from './utils/validation.js';
 import { fadeUp } from './utils/motion.js';
@@ -32,6 +33,22 @@ export default function Dashboard({ username, onLogout }) {
   const usedNumbers = useMemo(() => history.map((inv) => inv.invoiceNumber), [history]);
   const openNumberModal = useCallback(() => setNumberModalOpen(true), []);
   const closeNumberModal = useCallback(() => setNumberModalOpen(false), []);
+  // PDF recién obtenido esperando que el usuario lo guarde (solo en teléfonos).
+  const [readyPdf, setReadyPdf] = useState(null);
+  const closeReadyPdf = useCallback(() => setReadyPdf(null), []);
+
+  /**
+   * En teléfonos ofrece guardarlo en Archivos; en computadoras lo descarga directo.
+   * Devuelve true si abrió el aviso (que ya informa que la factura está lista).
+   */
+  const deliverPdf = useCallback((pdf) => {
+    if (canSharePdf()) {
+      setReadyPdf(pdf);
+      return true;
+    }
+    saveBlob(pdf.blob, pdf.filename);
+    return false;
+  }, []);
   const shake = useAnimationControls();
   const shakeForm = () => shake.start({ x: [0, -6, 6, -4, 4, 0], transition: { duration: 0.4 } });
 
@@ -68,8 +85,8 @@ export default function Dashboard({ username, onLogout }) {
       const { blob, filename, invoiceNumber: generated } = await generateInvoice(
         customNumber === null ? payload : { ...payload, invoiceNumber: customNumber },
       );
-      saveBlob(blob, filename);
-      toast.success(`Factura #${generated} generada`, `${filename} · ${formatMoney(form.total)} USD`);
+      const shownInModal = deliverPdf({ blob, filename, invoiceNumber: generated });
+      if (!shownInModal) toast.success(`Factura #${generated} generada`, `${filename} · ${formatMoney(form.total)} USD`);
       form.reset();
       setCustomNumber(null);
       await Promise.all([next.refresh(), loadHistory()]);
@@ -128,6 +145,8 @@ export default function Dashboard({ username, onLogout }) {
         }}
         onClose={closeNumberModal}
       />
+
+      <PdfReadyModal pdf={readyPdf} onClose={closeReadyPdf} />
 
       <main className="relative mx-auto -mt-20 grid max-w-6xl grid-cols-1 gap-6 px-5 sm:px-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
         {/* -------- Formulario -------- */}
@@ -240,7 +259,7 @@ export default function Dashboard({ username, onLogout }) {
               />
             </div>
           </section>
-          <HistoryCard invoices={history} loading={historyLoading} />
+          <HistoryCard invoices={history} loading={historyLoading} onPdf={deliverPdf} />
         </motion.aside>
       </main>
     </div>

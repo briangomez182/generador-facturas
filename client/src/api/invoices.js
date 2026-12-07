@@ -75,3 +75,36 @@ export function saveBlob(blob, filename) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+/** El PDF como File, para el menú de compartir del sistema. */
+function pdfFile(blob, filename) {
+  return new File([blob], filename, { type: 'application/pdf' });
+}
+
+/**
+ * true en teléfonos/tablets cuyo navegador puede compartir archivos (iOS Safari, Chrome Android).
+ * En computadoras se mantiene la descarga directa.
+ */
+export function canSharePdf() {
+  if (typeof navigator === 'undefined' || !navigator.canShare) return false;
+  if (!window.matchMedia?.('(pointer: coarse)').matches) return false;
+  try {
+    return navigator.canShare({ files: [pdfFile(new Blob(['%PDF-']), 'test.pdf')] });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Abre el menú de compartir del sistema con el PDF ("Guardar en Archivos" en iPhone).
+ * Debe llamarse desde un toque del usuario. Devuelve false si el usuario lo canceló.
+ */
+export async function sharePdf(blob, filename) {
+  try {
+    await navigator.share({ files: [pdfFile(blob, filename)], title: filename.replace(/\.pdf$/i, '') });
+    return true;
+  } catch (err) {
+    if (err.name === 'AbortError') return false;
+    throw err;
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "generador-facturas-viking-repairs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Generador de facturas PDF para Viking Repairs LLC",
+  "workspaces": ["server", "client"],
+  "scripts": {
+    "dev": "concurrently -n server,client -c red,blue \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

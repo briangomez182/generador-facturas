@@ -1,0 +1,40 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-blush font-sans text-ink antialiased;
+  }
+  /* Quita las flechas de los inputs numéricos */
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-3xl bg-white shadow-card;
+  }
+  .field-label {
+    @apply mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-gray-400;
+  }
+  .input {
+    @apply w-full rounded-xl border border-gray-200 bg-gray-50/60 px-3.5 py-2.5 text-[15px] text-ink
+      outline-none transition placeholder:text-gray-300
+      focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-100;
+  }
+  .input-error {
+    @apply border-brand-500 bg-brand-50/60 focus:border-brand-600 focus:ring-brand-100;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-600 px-6 py-3.5
+      font-semibold uppercase tracking-wide text-white shadow-lift transition
+      hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-70;
+  }
+}

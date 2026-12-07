@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
+import Header from './components/Header.jsx';
+import InvoiceMetaChips from './components/InvoiceMetaChips.jsx';
+import ServiceRow from './components/ServiceRow.jsx';
+import InvoicePreview from './components/InvoicePreview.jsx';
+import HistoryCard from './components/HistoryCard.jsx';
+import FieldError from './components/FieldError.jsx';
+import AnimatedMoney from './components/AnimatedNumber.jsx';
+import Spinner from './components/Spinner.jsx';
+import { useToast } from './components/Toast.jsx';
+import { useInvoiceForm } from './hooks/useInvoiceForm.js';
+import { useNextInvoice } from './hooks/useNextInvoice.js';
+import { fetchInvoices, generateInvoice, saveBlob } from './api/invoices.js';
+import { formatMoney } from './utils/format.js';
+import { mapServerErrors } from './utils/validation.js';
+import { fadeUp } from './utils/motion.js';
+
+/** Pantalla principal (solo se monta con la sesión confirmada). */
+export default function Dashboard({ username, onLogout }) {
+  const toast = useToast();
+  const form = useInvoiceForm();
+  const next = useNextInvoice();
+  const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const shake = useAnimationControls();
+  const shakeForm = () => shake.start({ x: [0, -6, 6, -4, 4, 0], transition: { duration: 0.4 } });
+
+  const loadHistory = useCallback(async () => {
+    try {
+      setHistory(await fetchInvoices());
+    } catch {
+      /* el error del backend ya se muestra vía useNextInvoice */
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
+
+  useEffect(() => {
+    // Un 401 ya devuelve la app al login; no hace falta otro aviso.
+    if (next.error && next.error.status !== 401) toast.error('No se pudo conectar con el servidor', next.error.message);
+  }, [next.error, toast]);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const payload = form.validate();
+    if (!payload) {
+      shakeForm();
+      toast.error('Revise los campos marcados', 'Hay datos vacíos o inválidos en la factura.');
+      return;
+    }
+
+    setGenerating(true);
+    try {
+      const { blob, filename, invoiceNumber } = await generateInvoice(payload);
+      saveBlob(blob, filename);
+      toast.success(`Factura #${invoiceNumber} generada`, `${filename} · ${formatMoney(form.total)} USD`);
+      form.reset();
+      await Promise.all([next.refresh(), loadHistory()]);
+    } catch (err) {
+      if (err.status === 400 && err.errors) {
+        form.setErrors(mapServerErrors(err.errors, form.services));
+        shakeForm();
+      }
+      toast.error('No se generó la factura', err.message);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen overflow-x-hidden pb-16">
+      <Header username={username} onLogout={onLogout}>
+        <InvoiceMetaChips
+          invoiceNumber={next.invoiceNumber}
+          invoiceDate={next.invoiceDate}
+          workDate={form.workDate}
+          loading={next.loading && !next.invoiceNumber}
+        />
+      </Header>
+
+      <main className="relative mx-auto -mt-20 grid max-w-6xl grid-cols-1 gap-6 px-5 sm:px-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        {/* -------- Formulario -------- */}
+        <motion.form {...fadeUp(0.1)} onSubmit={handleSubmit} noValidate className="min-w-0 space-y-6">
+          <section className="card p-5 sm:p-6">
+            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-gray-100 pb-5">
+              <div>
+                <h2 className="text-lg font-semibold">Datos de la factura</h2>
+                <p className="text-sm text-gray-400">El número y la fecha de emisión los asigna el sistema.</p>
+              </div>
+              <div className="w-full sm:w-52">
+                <label htmlFor="workDate" className="field-label">Fecha del trabajo</label>
+                <input
+                  id="workDate"
+                  type="date"
+                  className={`input ${form.errors.workDate ? 'input-error' : ''}`}
+                  value={form.workDate}
+                  onChange={(e) => form.setWorkDate(e.target.value)}
+                  aria-invalid={Boolean(form.errors.workDate)}
+                  aria-describedby="workDate-err"
+                />
+                <FieldError id="workDate-err" message={form.errors.workDate} />
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-between">
+              <h3 className="font-semibold">Servicios</h3>
+              <span className="text-xs text-gray-400">{form.services.length} en la factura</span>
+            </div>
+
+            <motion.ul animate={shake} className="mt-3 space-y-3">
+              <AnimatePresence initial={false} mode="popLayout">
+                {form.services.map((s, i) => (
+                  <ServiceRow
+                    key={s.id}
+                    index={i}
+                    service={s}
+                    errors={form.errors.rows[s.id]}
+                    onChange={(field, value) => form.updateService(s.id, field, value)}
+                    onBlurCode={() => form.normalizeCode(s.id)}
+                    onRemove={() => form.removeService(s.id)}
+                    canRemove={form.services.length > 1}
+                  />
+                ))}
+              </AnimatePresence>
+            </motion.ul>
+            <FieldError message={form.errors.services} />
+
+            <motion.button
+              type="button"
+              layout
+              onClick={form.addService}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-200 py-3 text-sm font-semibold text-brand-600 transition hover:border-brand-400 hover:bg-brand-50"
+            >
+              <span className="text-lg leading-none">+</span> Agregar servicio
+            </motion.button>
+          </section>
+
+          {/* Total + acción principal */}
+          <section className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div>
+              <p className="field-label mb-0">Total</p>
+              <p className="text-3xl font-semibold text-brand-600">
+                <AnimatedMoney value={form.total} className="tabular-nums" /> <span className="text-lg text-gray-400">USD</span>
+              </p>
+            </div>
+            <motion.button
+              type="submit"
+              disabled={generating || Boolean(next.error)}
+              whileHover={generating ? undefined : { y: -2 }}
+              whileTap={generating ? undefined : { scale: 0.97 }}
+              className="btn-primary min-w-[14rem]"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {generating ? (
+                  <motion.span key="loading" className="flex items-center gap-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                    <Spinner /> Generando PDF…
+                  </motion.span>
+                ) : (
+                  <motion.span key="idle" className="flex items-center gap-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" />
+                    </svg>
+                    Generar factura
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </motion.button>
+          </section>
+        </motion.form>
+
+        {/* -------- Vista previa + historial -------- */}
+        <motion.aside {...fadeUp(0.2)} className="min-w-0 space-y-6 lg:sticky lg:top-6 lg:self-start">
+          <section className="card p-5 sm:p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Vista previa</h2>
+              <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> En vivo
+              </span>
+            </div>
+            <div className="rounded-2xl bg-gray-100/70 p-4">
+              <InvoicePreview
+                invoiceNumber={next.invoiceNumber}
+                invoiceDate={next.invoiceDate}
+                workDate={form.workDate}
+                services={form.services}
+                total={form.total}
+              />
+            </div>
+          </section>
+          <HistoryCard invoices={history} loading={historyLoading} />
+        </motion.aside>
+      </main>
+    </div>
+  );
+}

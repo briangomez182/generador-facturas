@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import Header from './components/Header.jsx';
-import InvoiceMetaChips from './components/InvoiceMetaChips.jsx';
+import InvoiceMetaChips, { InvoiceNumberChip } from './components/InvoiceMetaChips.jsx';
 import ServiceRow from './components/ServiceRow.jsx';
 import InvoicePreview from './components/InvoicePreview.jsx';
 import HistoryCard from './components/HistoryCard.jsx';
 import FieldError from './components/FieldError.jsx';
 import AnimatedMoney from './components/AnimatedNumber.jsx';
 import Spinner from './components/Spinner.jsx';
+import InvoiceNumberModal from './components/InvoiceNumberModal.jsx';
 import { useToast } from './components/Toast.jsx';
 import { useInvoiceForm } from './hooks/useInvoiceForm.js';
 import { useNextInvoice } from './hooks/useNextInvoice.js';
@@ -24,6 +25,13 @@ export default function Dashboard({ username, onLogout }) {
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  // Número elegido a mano para la próxima factura (null = lo asigna el sistema).
+  const [customNumber, setCustomNumber] = useState(null);
+  const [numberModalOpen, setNumberModalOpen] = useState(false);
+  const invoiceNumber = customNumber ?? next.invoiceNumber;
+  const usedNumbers = useMemo(() => history.map((inv) => inv.invoiceNumber), [history]);
+  const openNumberModal = useCallback(() => setNumberModalOpen(true), []);
+  const closeNumberModal = useCallback(() => setNumberModalOpen(false), []);
   const shake = useAnimationControls();
   const shakeForm = () => shake.start({ x: [0, -6, 6, -4, 4, 0], transition: { duration: 0.4 } });
 
@@ -57,13 +65,20 @@ export default function Dashboard({ username, onLogout }) {
 
     setGenerating(true);
     try {
-      const { blob, filename, invoiceNumber } = await generateInvoice(payload);
+      const { blob, filename, invoiceNumber: generated } = await generateInvoice(
+        customNumber === null ? payload : { ...payload, invoiceNumber: customNumber },
+      );
       saveBlob(blob, filename);
-      toast.success(`Factura #${invoiceNumber} generada`, `${filename} · ${formatMoney(form.total)} USD`);
+      toast.success(`Factura #${generated} generada`, `${filename} · ${formatMoney(form.total)} USD`);
       form.reset();
+      setCustomNumber(null);
       await Promise.all([next.refresh(), loadHistory()]);
     } catch (err) {
-      if (err.status === 400 && err.errors) {
+      if (err.status === 409 && customNumber !== null) {
+        // El número manual ya existe (p.ej. lo usaron desde otra pestaña): reabrir el pop-up.
+        await loadHistory();
+        setNumberModalOpen(true);
+      } else if (err.status === 400 && err.errors) {
         form.setErrors(mapServerErrors(err.errors, form.services));
         shakeForm();
       }
@@ -75,14 +90,44 @@ export default function Dashboard({ username, onLogout }) {
 
   return (
     <div className="min-h-screen overflow-x-hidden pb-16">
-      <Header username={username} onLogout={onLogout}>
+      <Header
+        username={username}
+        onLogout={onLogout}
+        mobileTitle={
+          <InvoiceNumberChip
+            hero
+            invoiceNumber={invoiceNumber}
+            loading={next.loading && !next.invoiceNumber}
+            isCustomNumber={customNumber !== null}
+            onEditNumber={openNumberModal}
+          />
+        }
+      >
         <InvoiceMetaChips
-          invoiceNumber={next.invoiceNumber}
+          invoiceNumber={invoiceNumber}
+          isCustomNumber={customNumber !== null}
+          onEditNumber={openNumberModal}
           invoiceDate={next.invoiceDate}
           workDate={form.workDate}
           loading={next.loading && !next.invoiceNumber}
         />
       </Header>
+
+      <InvoiceNumberModal
+        open={numberModalOpen}
+        suggested={next.invoiceNumber}
+        current={customNumber}
+        usedNumbers={usedNumbers}
+        onSave={(number) => {
+          setCustomNumber(number);
+          setNumberModalOpen(false);
+        }}
+        onReset={() => {
+          setCustomNumber(null);
+          setNumberModalOpen(false);
+        }}
+        onClose={closeNumberModal}
+      />
 
       <main className="relative mx-auto -mt-20 grid max-w-6xl grid-cols-1 gap-6 px-5 sm:px-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
         {/* -------- Formulario -------- */}
@@ -91,9 +136,9 @@ export default function Dashboard({ username, onLogout }) {
             <div className="flex flex-wrap items-end justify-between gap-4 border-b border-gray-100 pb-5">
               <div>
                 <h2 className="text-lg font-semibold">Datos de la factura</h2>
-                <p className="text-sm text-gray-400">El número y la fecha de emisión los asigna el sistema.</p>
+                <p className="text-sm text-gray-400">La fecha de emisión la asigna el sistema. Para cambiar el número, tocá el Invoice #.</p>
               </div>
-              <div className="w-full sm:w-52">
+              <div className="w-full min-w-0 sm:w-52">
                 <label htmlFor="workDate" className="field-label">Fecha del trabajo</label>
                 <input
                   id="workDate"
@@ -187,7 +232,7 @@ export default function Dashboard({ username, onLogout }) {
             </div>
             <div className="rounded-2xl bg-gray-100/70 p-4">
               <InvoicePreview
-                invoiceNumber={next.invoiceNumber}
+                invoiceNumber={invoiceNumber}
                 invoiceDate={next.invoiceDate}
                 workDate={form.workDate}
                 services={form.services}

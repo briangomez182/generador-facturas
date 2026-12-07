@@ -4,6 +4,8 @@
  */
 import { normalizeCompanyCode, parsePrice } from './format.js';
 
+export const MAX_INVOICE_NUMBER = 9_999_999;
+
 export const MESSAGES = {
   services: 'Debe incluir al menos un servicio',
   companyCode: 'El código empresarial es obligatorio',
@@ -11,6 +13,7 @@ export const MESSAGES = {
   serviceName: 'El nombre del servicio es obligatorio',
   price: 'El precio debe ser un número mayor a 0',
   workDate: 'La fecha del trabajo es obligatoria',
+  invoiceNumber: `El número de factura debe ser un entero entre 1 y ${MAX_INVOICE_NUMBER}`,
 };
 
 const CODE_BODY = /^[A-Za-z0-9-]{1,4}$/;
@@ -70,4 +73,14 @@ export function mapServerErrors(serverErrors = {}, services = []) {
     }
   });
   return result;
+}
+
+/** Valida el INVOICE # elegido a mano; avisa si ya está en el historial. */
+export function validateInvoiceNumber(value, usedNumbers = []) {
+  const text = String(value ?? '').trim();
+  if (!/^\d+$/.test(text)) return MESSAGES.invoiceNumber;
+  const number = Number(text);
+  if (number < 1 || number > MAX_INVOICE_NUMBER) return MESSAGES.invoiceNumber;
+  if (usedNumbers.includes(number)) return `Ya existe una factura con el número #${number}. Elija otro.`;
+  return null;
 }

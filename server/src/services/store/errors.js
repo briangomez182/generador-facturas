@@ -12,6 +12,17 @@ export class StoreCorruptedError extends Error {
   }
 }
 
+/** El número de factura elegido manualmente ya está usado. */
+export class InvoiceNumberTakenError extends Error {
+  /** @param {number} invoiceNumber */
+  constructor(invoiceNumber) {
+    super(`La factura #${invoiceNumber} ya existe`);
+    this.name = 'InvoiceNumberTakenError';
+    this.status = 409;
+    this.publicMessage = `Ya existe una factura con el número #${invoiceNumber}. Elija otro.`;
+  }
+}
+
 /** Conflicto de concurrencia persistente al confirmar una factura. */
 export class StoreConflictError extends Error {
   constructor() {

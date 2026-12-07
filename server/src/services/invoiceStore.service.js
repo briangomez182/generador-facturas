@@ -6,7 +6,7 @@ import { getRedis } from './redis.client.js';
 import * as fileStore from './store/fileStore.js';
 import * as redisStore from './store/redisStore.js';
 
-export { StoreCorruptedError, StoreConflictError } from './store/errors.js';
+export { InvoiceNumberTakenError, StoreCorruptedError, StoreConflictError } from './store/errors.js';
 export { STORE_PATH } from './store/fileStore.js';
 
 const driver = () => (getRedis() ? redisStore : fileStore);
@@ -21,8 +21,9 @@ export const listInvoices = () => driver().listInvoices();
 export const findInvoice = (invoiceNumber) => driver().findInvoice(invoiceNumber);
 
 /**
- * Reserva el siguiente número, ejecuta `build(invoiceNumber)` y SOLO si termina bien
- * guarda la factura y el nuevo correlativo.
+ * Reserva el número (el siguiente, o `customNumber` si el usuario eligió uno), ejecuta
+ * `build(invoiceNumber)` y SOLO si termina bien guarda la factura y el correlativo.
  * @param {(invoiceNumber: number) => Promise<{ invoice: object, result: any }>} build
+ * @param {number|null} [customNumber]
  */
-export const createInvoice = (build) => driver().createInvoice(build);
+export const createInvoice = (build, customNumber = null) => driver().createInvoice(build, customNumber);

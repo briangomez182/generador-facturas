@@ -40,6 +40,7 @@ export async function generate(req, res, next) {
 
   try {
     // El correlativo solo se guarda si el PDF se construye correctamente.
+    // data.invoiceNumber es null salvo que el usuario haya elegido el número a mano.
     const { invoice, result: pdf } = await createInvoice(async (invoiceNumber) => {
       const invoice = {
         invoiceNumber,
@@ -51,7 +52,7 @@ export async function generate(req, res, next) {
       };
       const result = await generateInvoicePdf(invoice);
       return { invoice, result };
-    });
+    }, data.invoiceNumber);
     sendPdf(res, invoice.invoiceNumber, pdf);
   } catch (err) {
     next(err);

@@ -36,8 +36,12 @@ app.use((err, _req, res, _next) => {
     return res.status(400).json({ message: 'El cuerpo de la petición no es un JSON válido' });
   }
   console.error('[error]', err);
-  if (err instanceof StoreCorruptedError || err.name === 'StoreConflictError') {
+  if (err instanceof StoreCorruptedError) {
     return res.status(500).json({ message: err.publicMessage });
+  }
+  // Errores controlados con status propio (409 número ya usado / conflicto de concurrencia).
+  if (err.publicMessage && Number.isInteger(err.status)) {
+    return res.status(err.status).json({ message: err.publicMessage });
   }
   res.status(500).json({ message: 'No se pudo generar la factura. Intente nuevamente.' });
 });

@@ -10,7 +10,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { StoreCorruptedError } from './errors.js';
+import { InvoiceNumberTakenError, StoreCorruptedError } from './errors.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PATH = path.resolve(__dirname, '../../../data/invoices.json');
@@ -94,18 +94,23 @@ export function findInvoice(invoiceNumber) {
 }
 
 /**
- * Reserva el siguiente número, ejecuta `build(invoiceNumber)` y SOLO si termina bien
- * guarda la factura y el nuevo correlativo. Si `build` lanza, el archivo queda intacto.
+ * Reserva el número (el siguiente o `customNumber` si viene), ejecuta `build(invoiceNumber)`
+ * y SOLO si termina bien guarda la factura. Si `build` lanza, el archivo queda intacto.
+ * Con número manual, el correlativo pasa a max(último, manual).
  *
  * @param {(invoiceNumber: number) => Promise<{ invoice: object, result: any }>} build
+ * @param {number|null} [customNumber]
  */
-export function createInvoice(build) {
+export function createInvoice(build, customNumber = null) {
   return withLock(async () => {
     const store = await readStore();
-    const invoiceNumber = store.lastInvoiceNumber + 1;
+    const invoiceNumber = customNumber ?? store.lastInvoiceNumber + 1;
+    if (customNumber !== null && store.invoices.some((inv) => inv.invoiceNumber === customNumber)) {
+      throw new InvoiceNumberTakenError(customNumber);
+    }
     const { invoice, result } = await build(invoiceNumber);
     await writeStore({
-      lastInvoiceNumber: invoiceNumber,
+      lastInvoiceNumber: Math.max(store.lastInvoiceNumber, invoiceNumber),
       invoices: [...store.invoices, invoice],
     });
     return { invoice, result };

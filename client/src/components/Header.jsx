@@ -1,7 +1,10 @@
 import { motion } from 'framer-motion';
 
 /** Cabecera roja con el logo, inspirada en las pantallas de app.jpg. */
-export default function Header({ children, username, onLogout }) {
+/**
+ * `mobileTitle` (opcional) reemplaza al título "Nueva factura" en pantallas de menos de 700px.
+ */
+export default function Header({ children, username, onLogout, mobileTitle }) {
   return (
     <header className="relative overflow-hidden bg-brand-600 pb-28 text-white">
       {/* Formas decorativas suaves */}
@@ -44,7 +47,12 @@ export default function Header({ children, username, onLogout }) {
           transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
         >
           <p className="text-sm font-medium uppercase tracking-[0.2em] text-white/70">Viking Repairs LLC</p>
-          <h1 className="mt-2 text-3xl font-semibold leading-tight sm:text-4xl">
+          {mobileTitle && <div className="mt-3 min-[700px]:hidden">{mobileTitle}</div>}
+          <h1
+            className={`mt-2 text-3xl font-semibold leading-tight sm:text-4xl ${
+              mobileTitle ? 'hidden min-[700px]:block' : ''
+            }`}
+          >
             Nueva
             <br />
             factura

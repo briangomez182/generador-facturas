@@ -3,6 +3,8 @@
  * Devuelve { valid, errors, data } donde `data` es el payload normalizado.
  */
 
+export const MAX_INVOICE_NUMBER = 9_999_999;
+
 export const MESSAGES = {
   services: 'Debe incluir al menos un servicio',
   companyCode: 'El código empresarial es obligatorio',
@@ -10,6 +12,7 @@ export const MESSAGES = {
   serviceName: 'El nombre del servicio es obligatorio',
   price: 'El precio debe ser un número mayor a 0',
   workDate: 'La fecha del trabajo es obligatoria',
+  invoiceNumber: `El número de factura debe ser un entero entre 1 y ${MAX_INVOICE_NUMBER}`,
 };
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -36,6 +39,15 @@ export function validateInvoicePayload(body) {
 
   if (!isValidIsoDate(payload.workDate)) {
     errors.workDate = MESSAGES.workDate;
+  }
+
+  // Opcional: número de factura elegido a mano (si falta, lo asigna el sistema).
+  const invoiceNumber = payload.invoiceNumber ?? null;
+  if (
+    invoiceNumber !== null &&
+    (!Number.isInteger(invoiceNumber) || invoiceNumber < 1 || invoiceNumber > MAX_INVOICE_NUMBER)
+  ) {
+    errors.invoiceNumber = MESSAGES.invoiceNumber;
   }
 
   if (!Array.isArray(payload.services) || payload.services.length === 0) {
@@ -78,6 +90,6 @@ export function validateInvoicePayload(body) {
   return {
     valid,
     errors,
-    data: valid ? { workDate: payload.workDate.trim(), services } : null,
+    data: valid ? { workDate: payload.workDate.trim(), services, invoiceNumber } : null,
   };
 }

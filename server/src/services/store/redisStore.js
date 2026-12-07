@@ -3,11 +3,12 @@
  *  - invoices:last  -> entero con el último número usado (si no existe equivale a 149)
  *  - invoices:data  -> hash { invoiceNumber: JSON de la factura }
  *
- * createInvoice es optimista: lee last, ejecuta build(n+1) y confirma con un script Lua
- * que solo escribe si `invoices:last` no cambió. Si hubo conflicto reintenta.
+ * createInvoice es optimista: lee last, ejecuta build(n) (n = last+1 o el número manual) y
+ * confirma con un script Lua que solo escribe si `invoices:last` no cambió y el número está
+ * libre. Si hubo conflicto reintenta.
  */
 import { getRedis } from '../redis.client.js';
-import { StoreConflictError, StoreCorruptedError } from './errors.js';
+import { InvoiceNumberTakenError, StoreConflictError, StoreCorruptedError } from './errors.js';
 
 const LAST_KEY = 'invoices:last';
 const DATA_KEY = 'invoices:data';
@@ -15,12 +16,14 @@ const INITIAL_LAST = 149;
 const MAX_ATTEMPTS = 3;
 
 // KEYS[1]=last, KEYS[2]=data; ARGV[1]=valor esperado de last ('' si no existe),
-// ARGV[2]=nuevo número, ARGV[3]=JSON de la factura. Devuelve 1 si confirmó, 0 si hubo conflicto.
+// ARGV[2]=número de la factura, ARGV[3]=JSON de la factura, ARGV[4]=nuevo valor de last.
+// Devuelve 1 si confirmó, 0 si `last` cambió (conflicto) y -1 si el número ya existe.
 const COMMIT_SCRIPT = `
 local cur = redis.call('GET', KEYS[1])
 if cur == false then cur = '' end
 if cur ~= ARGV[1] then return 0 end
-redis.call('SET', KEYS[1], ARGV[2])
+if redis.call('HEXISTS', KEYS[2], ARGV[2]) == 1 then return -1 end
+redis.call('SET', KEYS[1], ARGV[4])
 redis.call('HSET', KEYS[2], ARGV[2], ARGV[3])
 return 1
 `;
@@ -75,18 +78,30 @@ export async function findInvoice(invoiceNumber) {
   return value === null || value === undefined ? null : parseInvoice(invoiceNumber, value);
 }
 
-export async function createInvoice(build) {
+/**
+ * Con `customNumber` usa ese número (409 si ya existe); el correlativo pasa a max(último, manual).
+ * @param {(invoiceNumber: number) => Promise<{ invoice: object, result: any }>} build
+ * @param {number|null} [customNumber]
+ */
+export async function createInvoice(build, customNumber = null) {
   const redis = getRedis();
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const { raw, last } = await readLast(redis);
-    const invoiceNumber = last + 1;
+    const invoiceNumber = customNumber ?? last + 1;
+    // Chequeo previo para no generar el PDF en vano; el script Lua lo vuelve a verificar.
+    if (customNumber !== null && Number(await redis.hexists(DATA_KEY, String(customNumber))) === 1) {
+      throw new InvoiceNumberTakenError(customNumber);
+    }
     const { invoice, result } = await build(invoiceNumber);
-    const ok = await redis.eval(
-      COMMIT_SCRIPT,
-      [LAST_KEY, DATA_KEY],
-      [raw, String(invoiceNumber), JSON.stringify(invoice)],
+    const ok = Number(
+      await redis.eval(
+        COMMIT_SCRIPT,
+        [LAST_KEY, DATA_KEY],
+        [raw, String(invoiceNumber), JSON.stringify(invoice), String(Math.max(last, invoiceNumber))],
+      ),
     );
-    if (Number(ok) === 1) return { invoice, result };
+    if (ok === -1) throw new InvoiceNumberTakenError(invoiceNumber);
+    if (ok === 1) return { invoice, result };
     console.warn(`[store] conflicto al confirmar factura ${invoiceNumber} (intento ${attempt})`);
   }
   throw new StoreConflictError();

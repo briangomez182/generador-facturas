@@ -163,3 +163,4 @@ server/data/*.tmp
 .DS_Store
 server/.env
 .vercel
+.env*

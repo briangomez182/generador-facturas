@@ -4,11 +4,10 @@ import { downloadFromServer, sharePdf } from '../api/invoices.js';
 import { useToast } from './Toast.jsx';
 
 /**
- * Aviso "PDF listo" para teléfonos. La descarga y el menú de compartir solo pueden iniciarse
- * con un toque reciente del usuario, y generar el PDF tarda unos segundos; por eso se ofrecen
- * botones en lugar de hacerlo automáticamente.
+ * Aviso "PDF listo" para teléfonos, usado solo cuando no se pudo abrir el menú de compartir
+ * automáticamente (el navegador exige un toque reciente y generar el PDF tarda unos segundos).
+ * - Compartir (principal): menú del sistema (Guardar en Archivos, WhatsApp, mail, Drive…).
  * - Descargar: descarga nativa desde el servidor, conserva el nombre INVOICE-<n>.pdf.
- * - Compartir: menú del sistema (WhatsApp, mail, Drive…).
  *
  * @param {{ pdf: { blob: Blob, filename: string, invoiceNumber: number } | null, onClose: () => void }} props
  */
@@ -70,20 +69,19 @@ export default function PdfReadyModal({ pdf, onClose }) {
             </h2>
             <p className="mt-1 break-all text-sm text-gray-400">{pdf.filename}</p>
 
-            <button type="button" onClick={handleDownload} className="btn-primary mt-6 w-full">
+            <button type="button" onClick={handleShare} disabled={sharing} className="btn-primary mt-6 w-full">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" />
+                <path d="M12 15V4m0 0L8 8m4-4l4 4M6 12H5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-1" />
               </svg>
-              Descargar
+              Compartir
             </button>
             <div className="mt-3 flex justify-center gap-2">
               <button
                 type="button"
-                onClick={handleShare}
-                disabled={sharing}
-                className="rounded-2xl px-4 py-2.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-50 disabled:opacity-60"
+                onClick={handleDownload}
+                className="rounded-2xl px-4 py-2.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-50"
               >
-                Compartir
+                Descargar
               </button>
               <button
                 type="button"

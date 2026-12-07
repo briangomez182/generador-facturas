@@ -3,6 +3,9 @@ import { motion } from 'framer-motion';
 import FieldError from './FieldError.jsx';
 import { sanitizeCompanyCodeInput } from '../utils/format.js';
 
+/** Texto con el que arranca el nombre del servicio al entrar al campo vacío. */
+const NAME_PREFIX = 'TGH ';
+
 /** Una fila de servicio: código empresarial, nombre y precio. */
 const ServiceRow = forwardRef(function ServiceRow(
   { index, service, errors = {}, onChange, onBlurCode, onRemove, canRemove },
@@ -51,6 +54,8 @@ const ServiceRow = forwardRef(function ServiceRow(
             placeholder="#0724"
             value={service.companyCode}
             maxLength={5}
+            inputMode="numeric"
+            pattern="[0-9]*"
             onChange={(e) => onChange('companyCode', sanitizeCompanyCodeInput(e.target.value))}
             onBlur={onBlurCode}
             aria-invalid={Boolean(errors.companyCode)}
@@ -67,6 +72,17 @@ const ServiceRow = forwardRef(function ServiceRow(
             placeholder="TGH A758 Demo tile"
             value={service.serviceName}
             onChange={(e) => onChange('serviceName', e.target.value)}
+            onFocus={(e) => {
+              if (service.serviceName.trim()) return;
+              onChange('serviceName', NAME_PREFIX);
+              // Cursor al final, después de "TGH ".
+              const input = e.target;
+              requestAnimationFrame(() => input.setSelectionRange(NAME_PREFIX.length, NAME_PREFIX.length));
+            }}
+            onBlur={() => {
+              // Si solo quedó el prefijo, se vacía para que la validación pida el nombre.
+              if (service.serviceName.trim() === NAME_PREFIX.trim()) onChange('serviceName', '');
+            }}
             aria-invalid={Boolean(errors.serviceName)}
             aria-describedby={id('name-err')}
           />

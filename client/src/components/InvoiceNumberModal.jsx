@@ -78,6 +78,7 @@ export default function InvoiceNumberModal({ open, suggested, current, usedNumbe
               ref={inputRef}
               id="invoiceNumber"
               inputMode="numeric"
+              pattern="[0-9]*"
               autoComplete="off"
               className={`input text-lg font-semibold tabular-nums ${error ? 'input-error' : ''}`}
               value={value}

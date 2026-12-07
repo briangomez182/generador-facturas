@@ -13,7 +13,7 @@ import PdfReadyModal from './components/PdfReadyModal.jsx';
 import { useToast } from './components/Toast.jsx';
 import { useInvoiceForm } from './hooks/useInvoiceForm.js';
 import { useNextInvoice } from './hooks/useNextInvoice.js';
-import { canSharePdf, fetchInvoices, generateInvoice, saveBlob } from './api/invoices.js';
+import { canSharePdf, fetchInvoices, generateInvoice, saveBlob, sharePdf } from './api/invoices.js';
 import { formatMoney } from './utils/format.js';
 import { mapServerErrors } from './utils/validation.js';
 import { fadeUp } from './utils/motion.js';
@@ -38,13 +38,20 @@ export default function Dashboard({ username, onLogout }) {
   const closeReadyPdf = useCallback(() => setReadyPdf(null), []);
 
   /**
-   * En teléfonos ofrece guardarlo en Archivos; en computadoras lo descarga directo.
+   * En teléfonos abre directo el menú de compartir; en computadoras lo descarga.
+   * Si el navegador rechaza compartir (p.ej. venció el toque del usuario en iOS mientras se
+   * generaba el PDF), muestra el aviso para compartirlo con un toque. Nunca lanza errores.
    * Devuelve true si abrió el aviso (que ya informa que la factura está lista).
    */
-  const deliverPdf = useCallback((pdf) => {
+  const deliverPdf = useCallback(async (pdf) => {
     if (canSharePdf()) {
-      setReadyPdf(pdf);
-      return true;
+      try {
+        await sharePdf(pdf.blob, pdf.filename);
+        return false;
+      } catch {
+        setReadyPdf(pdf);
+        return true;
+      }
     }
     saveBlob(pdf.blob, pdf.filename);
     return false;
@@ -85,10 +92,12 @@ export default function Dashboard({ username, onLogout }) {
       const { blob, filename, invoiceNumber: generated } = await generateInvoice(
         customNumber === null ? payload : { ...payload, invoiceNumber: customNumber },
       );
-      const shownInModal = deliverPdf({ blob, filename, invoiceNumber: generated });
-      if (!shownInModal) toast.success(`Factura #${generated} generada`, `${filename} · ${formatMoney(form.total)} USD`);
+      // Se entrega primero (sin esperas) para que el menú de compartir conserve el toque del usuario.
+      const delivery = deliverPdf({ blob, filename, invoiceNumber: generated });
+      const total = form.total;
       form.reset();
       setCustomNumber(null);
+      if (!(await delivery)) toast.success(`Factura #${generated} generada`, `${filename} · ${formatMoney(total)} USD`);
       await Promise.all([next.refresh(), loadHistory()]);
     } catch (err) {
       if (err.status === 409 && customNumber !== null) {

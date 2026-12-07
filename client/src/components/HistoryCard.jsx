@@ -7,7 +7,7 @@ import Spinner from './Spinner.jsx';
 
 /**
  * Historial de facturas guardadas, con re-descarga.
- * `onPdf({ blob, filename, invoiceNumber })` decide cómo entregar el PDF (descarga o compartir).
+ * `onPdf({ blob, filename, invoiceNumber })` (puede ser async) decide cómo entregar el PDF (descarga o compartir).
  */
 export default function HistoryCard({ invoices, loading, onPdf }) {
   const toast = useToast();
@@ -15,11 +15,18 @@ export default function HistoryCard({ invoices, loading, onPdf }) {
 
   async function handleDownload(number) {
     setBusy(number);
+    let pdf;
     try {
       const { blob, filename } = await downloadInvoice(number);
-      onPdf({ blob, filename, invoiceNumber: number });
+      pdf = { blob, filename, invoiceNumber: number };
     } catch (err) {
       toast.error('No se pudo descargar', err.message);
+      setBusy(null);
+      return;
+    }
+    try {
+      // onPdf maneja sus propios errores (p.ej. si no se pudo abrir el menú de compartir).
+      await onPdf(pdf);
     } finally {
       setBusy(null);
     }

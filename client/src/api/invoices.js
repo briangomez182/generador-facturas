@@ -76,6 +76,19 @@ export function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/**
+ * Descarga nativa desde el servidor: la respuesta trae Content-Disposition con el nombre
+ * (INVOICE-150.pdf), que iOS/Android respetan, a diferencia de un PDF armado en el navegador.
+ * Debe llamarse desde un toque del usuario.
+ */
+export function downloadFromServer(invoiceNumber) {
+  const a = document.createElement('a');
+  a.href = `/api/invoices/${invoiceNumber}/pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 /** El PDF como File, para el menú de compartir del sistema. */
 function pdfFile(blob, filename) {
   return new File([blob], filename, { type: 'application/pdf' });
@@ -96,12 +109,13 @@ export function canSharePdf() {
 }
 
 /**
- * Abre el menú de compartir del sistema con el PDF ("Guardar en Archivos" en iPhone).
+ * Abre el menú de compartir del sistema con el PDF. Solo se envía el archivo: si además se
+ * manda título o texto, iOS los guarda como un segundo archivo.
  * Debe llamarse desde un toque del usuario. Devuelve false si el usuario lo canceló.
  */
 export async function sharePdf(blob, filename) {
   try {
-    await navigator.share({ files: [pdfFile(blob, filename)], title: filename.replace(/\.pdf$/i, '') });
+    await navigator.share({ files: [pdfFile(blob, filename)] });
     return true;
   } catch (err) {
     if (err.name === 'AbortError') return false;

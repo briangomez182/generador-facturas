@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { saveBlob, sharePdf } from '../api/invoices.js';
+import { downloadFromServer, sharePdf } from '../api/invoices.js';
 import { useToast } from './Toast.jsx';
 
 /**
- * Aviso "PDF listo" para teléfonos: el menú de compartir del sistema (que en iPhone ofrece
- * "Guardar en Archivos") solo puede abrirse con un toque reciente del usuario, y generar el
- * PDF tarda unos segundos; por eso se ofrece un botón en lugar de abrirlo automáticamente.
+ * Aviso "PDF listo" para teléfonos. La descarga y el menú de compartir solo pueden iniciarse
+ * con un toque reciente del usuario, y generar el PDF tarda unos segundos; por eso se ofrecen
+ * botones en lugar de hacerlo automáticamente.
+ * - Descargar: descarga nativa desde el servidor, conserva el nombre INVOICE-<n>.pdf.
+ * - Compartir: menú del sistema (WhatsApp, mail, Drive…).
  *
  * @param {{ pdf: { blob: Blob, filename: string, invoiceNumber: number } | null, onClose: () => void }} props
  */
@@ -33,7 +35,7 @@ export default function PdfReadyModal({ pdf, onClose }) {
   }
 
   function handleDownload() {
-    saveBlob(pdf.blob, pdf.filename);
+    downloadFromServer(pdf.invoiceNumber);
     onClose();
   }
 
@@ -68,19 +70,20 @@ export default function PdfReadyModal({ pdf, onClose }) {
             </h2>
             <p className="mt-1 break-all text-sm text-gray-400">{pdf.filename}</p>
 
-            <button type="button" onClick={handleShare} disabled={sharing} className="btn-primary mt-6 w-full">
+            <button type="button" onClick={handleDownload} className="btn-primary mt-6 w-full">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 15V3m0 0L8 7m4-4l4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+                <path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" />
               </svg>
-              Guardar en mis archivos
+              Descargar
             </button>
             <div className="mt-3 flex justify-center gap-2">
               <button
                 type="button"
-                onClick={handleDownload}
-                className="rounded-2xl px-4 py-2.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-50"
+                onClick={handleShare}
+                disabled={sharing}
+                className="rounded-2xl px-4 py-2.5 text-sm font-semibold text-brand-600 transition hover:bg-brand-50 disabled:opacity-60"
               >
-                Descargar
+                Compartir
               </button>
               <button
                 type="button"

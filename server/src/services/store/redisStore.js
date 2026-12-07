@@ -61,7 +61,11 @@ export async function getNextInvoiceNumber() {
 
 export async function listInvoices() {
   const data = (await getRedis().hgetall(DATA_KEY)) || {};
-  return Object.entries(data)
+  // Sin deserialización automática, Upstash devuelve una lista plana [campo, valor, ...].
+  const entries = Array.isArray(data)
+    ? Array.from({ length: data.length / 2 }, (_, i) => [data[2 * i], data[2 * i + 1]])
+    : Object.entries(data);
+  return entries
     .map(([field, value]) => parseInvoice(field, value))
     .sort((a, b) => a.invoiceNumber - b.invoiceNumber);
 }

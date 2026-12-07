@@ -166,3 +166,4 @@ server/.env
 .env*
 
 !.env.example
+server/data/backup-*.json

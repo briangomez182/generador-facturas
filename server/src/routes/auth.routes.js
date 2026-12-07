@@ -11,16 +11,20 @@ import { loginRateLimit, registerFailure, resetFailures } from '../middlewares/l
 const router = Router();
 
 /** POST /api/auth/login { username, password } */
-router.post('/login', loginRateLimit, (req, res) => {
-  const { username, password } = req.body || {};
-  if (!verifyCredentials(username, password)) {
-    registerFailure(req.ip);
-    return res.status(401).json({ message: 'Usuario o contraseña incorrectos' });
+router.post('/login', loginRateLimit, async (req, res, next) => {
+  try {
+    const { username, password } = req.body || {};
+    if (!verifyCredentials(username, password)) {
+      await registerFailure(req.ip);
+      return res.status(401).json({ message: 'Usuario o contraseña incorrectos' });
+    }
+    await resetFailures(req.ip);
+    res.set('Set-Cookie', sessionCookie(createSessionToken(username), SESSION_TTL_MS / 1000));
+    res.set('Cache-Control', 'no-store');
+    res.json({ username });
+  } catch (err) {
+    next(err);
   }
-  resetFailures(req.ip);
-  res.set('Set-Cookie', sessionCookie(createSessionToken(username), SESSION_TTL_MS / 1000));
-  res.set('Cache-Control', 'no-store');
-  res.json({ username });
 });
 
 /** POST /api/auth/logout: borra la cookie de sesión. */

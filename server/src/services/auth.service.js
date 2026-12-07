@@ -105,7 +105,7 @@ export function sessionCookie(value, maxAgeSec) {
     `Max-Age=${maxAgeSec}`,
   ];
   if (maxAgeSec === 0) attrs.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
-  if (process.env.NODE_ENV === 'production') attrs.push('Secure');
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL) attrs.push('Secure');
   return attrs.join('; ');
 }
 

@@ -162,3 +162,4 @@ server/data/invoices.json
 server/data/*.tmp
 .DS_Store
 server/.env
+.vercel

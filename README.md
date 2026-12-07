@@ -125,3 +125,10 @@ Errores de validación: `400` con `{ message, errors }`, donde `errors` usa las 
 - Las peticiones simultáneas se encolan (mutex), así no se repiten números.
 - Si el archivo está dañado, la API responde un error claro y **no** lo sobrescribe. Corregilo a mano (o restaurá una copia) y reiniciá.
 - Para empezar en otro número, editá `lastInvoiceNumber` con el servidor detenido.
+
+## Deploy en Vercel
+
+1. Importá el repo en Vercel (usa `vercel.json`: build `npm run build`, estático `client/dist`, API en `api/index.js`).
+2. En Vercel > Storage creá una base Upstash Redis y conectala al proyecto (inyecta `KV_REST_API_URL`/`KV_REST_API_TOKEN`; también se aceptan `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`).
+3. Variables de entorno: `AUTH_USERNAME`, `AUTH_PASSWORD_HASH`, `SESSION_SECRET`, las de Redis y `PUPPETEER_SKIP_DOWNLOAD=true`.
+4. Migrá el historial existente (con las variables de Redis en `server/.env`): `cd server && node --env-file-if-exists=.env scripts/migrate-to-redis.js` (`--force` para sobrescribir).

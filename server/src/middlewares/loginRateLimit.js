@@ -1,11 +1,14 @@
 /**
- * Límite de intentos fallidos de login por IP (en memoria).
- * Se reinicia con un login correcto o al reiniciar el servidor.
+ * Límite de intentos fallidos de login por IP.
+ * Con Redis (Upstash) los fallos se cuentan allí (INCR + EXPIRE); si no, en memoria.
+ * Se reinicia con un login correcto (y, en memoria, al reiniciar el servidor).
  */
+import { getRedis } from '../services/redis.client.js';
 
 const MAX_FAILURES = 5;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ENTRIES = 10_000;
+const redisKey = (ip) => `login:fail:${ip}`;
 
 /** ip -> { count, first } */
 const failures = new Map();
@@ -27,22 +30,50 @@ function entryFor(ip, now) {
   return entry || null;
 }
 
+function reject(res, retryAfter) {
+  res.set('Retry-After', String(retryAfter));
+  return res.status(429).json({
+    message: `Demasiados intentos fallidos. Intente nuevamente en ${Math.ceil(retryAfter / 60)} minutos.`,
+  });
+}
+
 /** Middleware: corta con 429 si la IP superó el máximo de fallos en la ventana. */
-export function loginRateLimit(req, res, next) {
-  const now = Date.now();
-  const entry = entryFor(req.ip, now);
-  if (entry && entry.count >= MAX_FAILURES) {
-    const retryAfter = Math.ceil((entry.first + WINDOW_MS - now) / 1000);
-    res.set('Retry-After', String(retryAfter));
-    return res.status(429).json({
-      message: `Demasiados intentos fallidos. Intente nuevamente en ${Math.ceil(retryAfter / 60)} minutos.`,
-    });
+export async function loginRateLimit(req, res, next) {
+  try {
+    const redis = getRedis();
+    if (redis) {
+      const key = redisKey(req.ip);
+      const count = Number(await redis.get(key)) || 0;
+      if (count >= MAX_FAILURES) {
+        const ttl = Number(await redis.ttl(key));
+        return reject(res, ttl > 0 ? ttl : WINDOW_MS / 1000);
+      }
+      return next();
+    }
+    const now = Date.now();
+    const entry = entryFor(req.ip, now);
+    if (entry && entry.count >= MAX_FAILURES) {
+      return reject(res, Math.ceil((entry.first + WINDOW_MS - now) / 1000));
+    }
+    next();
+  } catch (err) {
+    next(err);
   }
-  next();
 }
 
 /** Registra un intento fallido para la IP. */
-export function registerFailure(ip) {
+export async function registerFailure(ip) {
+  const redis = getRedis();
+  if (redis) {
+    const key = redisKey(ip);
+    const count = Number(await redis.incr(key));
+    // La ventana arranca con el primer fallo; si la clave quedó sin TTL (p.ej. un corte
+    // entre INCR y EXPIRE) se le asigna igual, para no bloquear la IP para siempre.
+    if (count === 1 || Number(await redis.ttl(key)) === -1) {
+      await redis.expire(key, WINDOW_MS / 1000);
+    }
+    return;
+  }
   const now = Date.now();
   const entry = entryFor(ip, now);
   if (entry) entry.count += 1;
@@ -51,7 +82,12 @@ export function registerFailure(ip) {
 }
 
 /** Limpia el contador de la IP tras un login correcto. */
-export function resetFailures(ip) {
+export async function resetFailures(ip) {
+  const redis = getRedis();
+  if (redis) {
+    await redis.del(redisKey(ip));
+    return;
+  }
   failures.delete(ip);
 }
 

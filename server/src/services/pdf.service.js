@@ -4,19 +4,45 @@
  *
  * Si ya tenés Chrome/Chromium instalado y no querés que Puppeteer descargue el suyo,
  * definí PUPPETEER_EXECUTABLE_PATH con la ruta del ejecutable.
+ *
+ * En Vercel (process.env.VERCEL) se usa puppeteer-core + @sparticuz/chromium.
  */
-import puppeteer from 'puppeteer';
 import { renderInvoiceHtml } from '../templates/invoiceTemplate.js';
 
 let browserPromise = null;
 
+/** Lanza el navegador según el entorno (imports dinámicos para no cargar lo que no se usa). */
+async function launchBrowser() {
+  if (process.env.VERCEL) {
+    const [{ default: puppeteer }, { default: chromium }] = await Promise.all([
+      import('puppeteer-core'),
+      import('@sparticuz/chromium'),
+    ]);
+    return puppeteer.launch({
+      args: chromium.args,
+      executablePath: await chromium.executablePath(),
+      headless: chromium.headless,
+    });
+  }
+  const args = ['--no-sandbox', '--disable-setuid-sandbox', '--font-render-hinting=none'];
+  try {
+    const { default: puppeteer } = await import('puppeteer');
+    return await puppeteer.launch({ headless: true, args });
+  } catch (err) {
+    // Sin puppeteer instalado: puppeteer-core con un Chrome local.
+    if (err.code !== 'ERR_MODULE_NOT_FOUND' || !process.env.PUPPETEER_EXECUTABLE_PATH) throw err;
+    const { default: puppeteer } = await import('puppeteer-core');
+    return puppeteer.launch({
+      headless: true,
+      args,
+      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
+    });
+  }
+}
+
 async function getBrowser() {
   if (!browserPromise) {
-    browserPromise = puppeteer
-      .launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--font-render-hinting=none'],
-      })
+    browserPromise = launchBrowser()
       .then((browser) => {
         // Si el navegador se cierra o se cae, la próxima petición lanza uno nuevo.
         browser.on('disconnected', () => {
